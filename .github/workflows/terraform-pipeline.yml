@@ -26,7 +26,7 @@ permissions:
 
 env:
   AWS_REGION: eu-north-1
-  AWS_ROLE_ARN: arn:aws:iam::393476286064:role/LogiX-M5-Terraform-Role
+  AWS_ROLE_ARN: arn:aws:iam::393476286064:role/LogiX-M5-OIDC-Role
 
 jobs:
   terraform-plan:
