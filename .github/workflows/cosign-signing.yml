@@ -6,10 +6,10 @@ on:
       - devsecops/security-pipeline
     paths:
       - ".github/workflows/cosign-signing.yml"
-      - "app-frontend/**"
+      - "security/smoke-test/**"
   workflow_dispatch:
 
-# Least Privilege: لا نمنح أي صلاحيات افتراضية على مستوى الـ Workflow بالكامل
+# Least Privilege: لا صلاحيات افتراضية على مستوى الـ Workflow بالكامل
 permissions: {}
 
 env:
@@ -19,7 +19,7 @@ jobs:
   build-and-sign:
     name: Build, Push & Cosign Image
     runs-on: ubuntu-latest
-    # نمنح id-token: write و packages: write لـ Job البناء والتوقيع فقط
+    # منح id-token: write و packages: write لـ Job البناء والتوقيع فقط
     permissions:
       contents: read
       packages: write
@@ -36,7 +36,7 @@ jobs:
       - name: Prepare lowercase image name for GHCR
         id: meta
         run: |
-          IMAGE_REPO=$(echo "${{ github.repository }}/logix-app-frontend" | tr '[:upper:]' '[:lower:]')
+          IMAGE_REPO=$(echo "${{ github.repository }}/logix-smoke-test" | tr '[:upper:]' '[:lower:]')
           echo "image_ref=${{ env.REGISTRY }}/${IMAGE_REPO}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
@@ -49,18 +49,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push LogiX Frontend image
+      - name: Build and push LogiX M5 Smoke-Test image
         id: build
         uses: docker/build-push-action@v6
         with:
-          context: ./app-frontend
-          file: ./app-frontend/Dockerfile
+          context: ./security/smoke-test
+          file: ./security/smoke-test/Dockerfile
           push: true
           tags: |
             ${{ steps.meta.outputs.image_ref }}:${{ github.sha }}
 
       - name: Install Cosign (Sigstore)
         uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: "v2.4.1"
 
       - name: Sign container image digest using Cosign Keyless (OIDC)
         env:
@@ -88,6 +90,8 @@ jobs:
 
       - name: Install Cosign (Sigstore)
         uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: "v2.4.1"
 
       - name: Verify Cosign signature and GitHub OIDC identity
         env:
