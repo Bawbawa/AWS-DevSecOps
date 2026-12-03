@@ -120,11 +120,21 @@ jobs:
           echo "Current directory:"
           pwd
 
-          echo "Repository root contents:"
+          echo "Repository root:"
           ls -la
 
-          echo "Finding package-lock.json:"
-          find . -name "package-lock.json"
+          echo "Frontend directory:"
+          ls -la app-frontend/
+
+          echo "Checking package-lock.json:"
+          if [ -f "app-frontend/package-lock.json" ]; then
+            echo "SUCCESS: package-lock.json exists"
+          else
+            echo "ERROR: package-lock.json is missing"
+          fi
+
+          echo "Checking Git tracking:"
+          git ls-files app-frontend/package-lock.json
 
       - name: Set up Node.js
         uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
