@@ -18,12 +18,6 @@ WORKDIR /app
 
 COPY --from=builder /app/target/*.jar app.jar
 
-#Create a non-root user
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
-
-#Run the application as a non-root user
-USER appuser
-
 EXPOSE 8080
 
 ENTRYPOINT ["java", "-jar", "app.jar"]
