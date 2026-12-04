@@ -87,6 +87,9 @@ jobs:
           # Warehouse sets spring.datasource.driver-class-name=org.h2.Driver in
           # application.properties; force the Postgres driver so the Postgres URL above works.
           SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+          # Warehouse's application.properties does not define app.cors.allowed-origins (the other
+          # three services do), but its CorsConfig requires it. Redundant once that line is added there.
+          APP_CORS_ALLOWED_ORIGINS: http://localhost:5173
           # Placeholder SNS topic ARNs. The services read these via @Value (order.created.topic.arn,
           # order.status.topic.arn, inventory.allocated.topic.arn, shipment.received.topic.arn);
           # they are only resolved at startup, never called in the context-load test.
@@ -103,6 +106,14 @@ jobs:
         run: |
           chmod +x ./mvnw
           ./mvnw --batch-mode --no-transfer-progress clean verify
+
+      - name: Show root cause of test failures
+        if: failure()
+        working-directory: ${{ matrix.service }}
+        run: |
+          echo "Root-cause lines from Surefire reports:"
+          grep -rhE "Caused by:|Could not resolve placeholder|APPLICATION FAILED|Description:|Message:" \
+            target/surefire-reports/*.txt 2>/dev/null | sort -u | head -40 || true
 
       - name: Upload Surefire reports
         if: always()
