@@ -6,6 +6,13 @@ COPY mvnw .
 COPY .mvn/ .mvn/
 COPY pom.xml .
 
+RUN echo "=== WRAPPER DIAGNOSTICS ===" && \
+    ls -la .mvn/wrapper/ && \
+    echo "=== PROPERTIES ===" && \
+    cat -A .mvn/wrapper/maven-wrapper.properties && \
+    echo "=== DISTRIBUTION URL PARSING ===" && \
+    grep -n "distributionUrl" mvnw
+
 RUN chmod +x ./mvnw && ./mvnw dependency:go-offline -B
 
 COPY src src
