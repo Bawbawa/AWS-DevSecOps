@@ -3,7 +3,7 @@ FROM eclipse-temurin:25-jdk AS builder
 WORKDIR /app
 
 COPY mvnw .
-COPY .mvn .mvn
+COPY .mvn/ .mvn/
 COPY pom.xml .
 
 RUN chmod +x ./mvnw && ./mvnw dependency:go-offline -B
