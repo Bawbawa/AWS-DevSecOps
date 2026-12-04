@@ -10,7 +10,7 @@
 #   actions/setup-node        v4.4.0  → 49933ea5288caeca8642d1e84afbd3f7d6820020
 #   actions/upload-artifact   v4.6.1  → 4cec3d8aa04e39d1a68397de0c4cd6fb9dce8ec1
 #   actions/dependency-review v5.0.0  → a1d282b36b6f3519aa1f3fc636f609c47dddb294
-#   gitleaks/gitleaks-action  v2.3.9  → ff98106e4c7b2bc287b24eaf42907196329070c8
+#   gitleaks/gitleaks-action  v3.0.0  → e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e
 #   aquasecurity/trivy-action v0.36.0 → ed142fd0673e97e23eac54620cfb913e5ce36c25
 #     (NOTE: v0.33.1 was supply-chain-compromised in March 2026)
 # ──────────────────────────────────────────────────────────────
@@ -84,6 +84,22 @@ jobs:
           JWT_SECRET: ci-test-secret-key-that-is-long-enough-for-hmac-sha256
           PASSWORD_ENCODING_PEPPER: ci-test-pepper-for-testing-only
           AWS_REGION: eu-north-1
+          # Warehouse sets spring.datasource.driver-class-name=org.h2.Driver in
+          # application.properties; force the Postgres driver so the Postgres URL above works.
+          SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+          # Placeholder SNS topic ARNs. The services read these via @Value (order.created.topic.arn,
+          # order.status.topic.arn, inventory.allocated.topic.arn, shipment.received.topic.arn);
+          # they are only resolved at startup, never called in the context-load test.
+          ORDER_CREATED_TOPIC_ARN: arn:aws:sns:eu-north-1:000000000000:ci-order-created.fifo
+          ORDER_STATUS_TOPIC_ARN: arn:aws:sns:eu-north-1:000000000000:ci-order-status.fifo
+          INVENTORY_ALLOCATED_TOPIC_ARN: arn:aws:sns:eu-north-1:000000000000:ci-inventory-allocated.fifo
+          SHIPMENT_RECEIVED_TOPIC_ARN: arn:aws:sns:eu-north-1:000000000000:ci-shipment-received.fifo
+          # Do not start @SqsListener containers in CI: on start they call SQS (GetQueueUrl, and by
+          # default CreateQueue) and would fail without AWS access or, worse, create real queues.
+          SPRING_CLOUD_AWS_SQS_LISTENER_AUTO_STARTUP: "false"
+          # Dummy static credentials so nothing falls through to the AWS default credential chain.
+          SPRING_CLOUD_AWS_CREDENTIALS_ACCESS_KEY: ci-dummy-access-key
+          SPRING_CLOUD_AWS_CREDENTIALS_SECRET_KEY: ci-dummy-secret-key
         run: |
           chmod +x ./mvnw
           ./mvnw --batch-mode --no-transfer-progress clean verify
