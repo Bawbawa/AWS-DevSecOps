@@ -1,0 +1,140 @@
+name: LogiX CD
+
+on:
+  workflow_run:
+    workflows: ["LogiX CI"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build and Deploy to AWS ECS
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      AWS_REGION: eu-north-1
+      AWS_ACCOUNT_ID: "393476286064"
+      ECR_REPOSITORY: m3-app
+      ECS_CLUSTER: aws-devsecops-m3
+      IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
+
+    steps:
+      - name: Checkout successful CI commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::393476286064:role/LogiX-M5-OIDC-Role
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push Docker images
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          COMPONENTS=(
+            auth-service
+            order-service
+            inventory-service
+            warehouse-service
+            app-frontend
+          )
+
+          for COMPONENT in "${COMPONENTS[@]}"; do
+            echo "Building $COMPONENT..."
+
+            IMAGE="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:$COMPONENT-$IMAGE_TAG"
+
+            docker build \
+              -t "$IMAGE" \
+              "./$COMPONENT"
+
+            docker push "$IMAGE"
+
+            echo "Pushed $IMAGE"
+          done
+
+      - name: Register new task definitions and update ECS services
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          COMPONENTS=(
+            auth-service
+            order-service
+            inventory-service
+            warehouse-service
+            app-frontend
+          )
+
+          for FAMILY in "${COMPONENTS[@]}"; do
+            echo "Updating $FAMILY..."
+
+            IMAGE="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:$FAMILY-$IMAGE_TAG"
+
+            # Retrieve the current task definition
+            aws ecs describe-task-definition \
+              --task-definition "$FAMILY" \
+              --query taskDefinition \
+              --output json > current-task-definition.json
+
+            # Replace only the container image and remove AWS-generated fields
+            jq --arg IMAGE "$IMAGE" '
+              .containerDefinitions[0].image = $IMAGE
+              |
+              del(
+                .taskDefinitionArn,
+                .revision,
+                .status,
+                .requiresAttributes,
+                .compatibilities,
+                .registeredAt,
+                .registeredBy,
+                .deregisteredAt
+              )
+            ' current-task-definition.json > new-task-definition.json
+
+            # Register a new revision
+            NEW_TASK_DEFINITION=$(aws ecs register-task-definition \
+              --cli-input-json file://new-task-definition.json \
+              --query 'taskDefinition.taskDefinitionArn' \
+              --output text)
+
+            echo "Registered: $NEW_TASK_DEFINITION"
+
+            # Update the existing ECS service
+            aws ecs update-service \
+              --cluster "$ECS_CLUSTER" \
+              --service "$FAMILY" \
+              --task-definition "$NEW_TASK_DEFINITION"
+
+            echo "$FAMILY updated."
+          done
+
+      - name: Wait for ECS services to stabilize
+        run: |
+          aws ecs wait services-stable \
+            --cluster "$ECS_CLUSTER" \
+            --services \
+              auth-service \
+              order-service \
+              inventory-service \
+              warehouse-service \
+              app-frontend
+
+      - name: Deployment completed
+        run: echo "All five ECS services deployed successfully."
