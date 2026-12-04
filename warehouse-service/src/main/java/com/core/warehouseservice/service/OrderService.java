@@ -1,6 +1,6 @@
 package com.core.warehouseservice.service;
 
-import com.core.orderservice.dto.OrderDTO;
+import com.core.warehouseservice.dto.*;
 import com.core.warehouseservice.domain.Order;
 import com.core.warehouseservice.domain.OrderStatus;
 import com.core.warehouseservice.domain.OrderWarehouseStatus;
